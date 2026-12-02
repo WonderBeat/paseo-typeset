@@ -1,0 +1,235 @@
+import type { TypesetSettings } from "../shared/settings";
+import { INITIAL_FACES, type InitialFace } from "./fonts/initials";
+
+
+// This plugin typechecks without the DOM library. Declare only what it uses.
+interface StyleElement {
+  id: string;
+  textContent: string | null;
+  remove(): void;
+}
+interface MiniDocument {
+  getElementById(id: string): StyleElement | null;
+  createElement(tag: "style"): StyleElement;
+  querySelectorAll(selector: string): { length: number };
+  head: { appendChild(node: StyleElement): void };
+}
+
+const STYLE_ID = "paseo-typeset";
+
+function getDocument(): MiniDocument | null {
+  const doc = (globalThis as { document?: MiniDocument }).document;
+  return doc ?? null;
+}
+
+/** Roots the host's font rule targets; prefixing with an id beats `:is(#root, #overlay-root) *:not(...)`. */
+const ROOTS = ":is(#root, #overlay-root)";
+/** Chat and Markdown prose containers (react-native-web renders testID as data-testid). */
+const PROSE = ':is([data-testid="assistant-message"], [data-testid="user-message"], [data-testid="markdown-preview-frame"])';
+/** Code surfaces are marked by the host with data-pmono. */
+const NOT_CODE = ":not([data-pmono]):not([data-pmono] *)";
+/**
+ * Rendered Markdown in assistant replies and Markdown previews. The renderer
+ * (react-native-enriched-markdown, web) emits real h1-h6/p/blockquote/table
+ * elements inside `.enrm-text`, with inline styles, hence the !important below.
+ */
+const ARTICLE = `${ROOTS} :is([data-testid="assistant-message"], [data-testid="markdown-preview-frame"]) .enrm-text`;
+const USER = `${ROOTS} [data-testid="user-message"]`;
+const TOOL_ROWS = `${ROOTS} :is([data-testid="tool-call-badge"], [data-testid="tool-call-group"], [data-testid="turn-summary"])`;
+const FOOTER = `${ROOTS} [data-testid="turn-footer"]`;
+const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif';
+const HAIRLINE = "color-mix(in srgb, currentColor 25%, transparent)";
+
+function newspaperRules(s: TypesetSettings): string[] {
+  const rules: string[] = [];
+  const H = ":is(h1, h2, h3, h4, h5, h6)";
+
+  if (s.headings) {
+    rules.push(
+      `${ARTICLE} ${H} { font-weight: 700 !important; letter-spacing: -0.012em !important; line-height: 1.18 !important; margin-top: 1.3em !important; margin-bottom: 0.3em !important; font-feature-settings: "kern", "liga", "lnum" !important; }`,
+      `${ARTICLE} > ${H}:first-child { margin-top: 0 !important; }`,
+      `${ARTICLE} h1 { letter-spacing: -0.02em !important; }`,
+      // h4-h6 become section kickers.
+      // NOT_CODE raises specificity above the chat-font rule, which also uses !important.
+      `${ARTICLE} :is(h4, h5, h6)${NOT_CODE}, ${ARTICLE} :is(h4, h5, h6) *${NOT_CODE} { font-family: ${SANS} !important; font-weight: 600 !important; font-variant-caps: all-small-caps !important; letter-spacing: 0.08em !important; }`,
+    );
+  }
+
+  if (s.paragraphStyle === "print") {
+    rules.push(
+      `${ARTICLE} p { margin-top: 0 !important; margin-bottom: 0 !important; }`,
+      `${ARTICLE} p + p { text-indent: 1.4em !important; }`,
+      // Keep a gap where a paragraph meets a list, quote, table or code block.
+      `${ARTICLE} p:has(+ :not(p)) { margin-bottom: 0.8em !important; }`,
+    );
+  }
+
+  if (s.dropCap) {
+    // The lede: the paragraph right after the message's first h1/h2, not the preamble before it.
+    const lede = `${ROOTS} [data-testid="assistant-message"] .enrm-text > :is(h1, h2):not(:is(h1, h2) ~ *) + p`;
+    const face: InitialFace | null =
+      s.dropCapStyle === "illuminated" ? INITIAL_FACES.fraktur
+      : s.dropCapStyle === "gotisch" ? INITIAL_FACES.gotisch
+      : s.dropCapStyle === "uncial" ? INITIAL_FACES.uncial
+      : null;
+    if (face) {
+      // Only the selected face is put into the stylesheet, so the others are never parsed.
+      rules.push(
+        `@font-face { font-family: "${face.family}"; font-style: normal; font-weight: ${face.weightRange}; font-display: swap; src: url(data:font/ttf;base64,${face.base64}) format("truetype"); }`,
+        `${lede}::first-letter { float: left; font-family: "${face.family}", "Iowan Old Style", serif !important; font-weight: ${face.weight} !important; font-style: normal !important; font-size: ${face.fontSize}; line-height: ${face.lineHeight}; padding: ${face.padding}; margin-left: -0.04em; font-feature-settings: normal; }`,
+      );
+    } else {
+      rules.push(
+      `${lede}::first-letter { float: left; font-size: 3.15em; line-height: 0.82; font-weight: 700; padding: 0.07em 0.09em 0 0; font-feature-settings: "lnum"; }`,
+      );
+    }
+    rules.push(`${lede} { text-indent: 0 !important; }`);
+  }
+
+  if (s.pullQuotes) {
+    rules.push(
+      // zoom scales the renderer's inline px font sizes; em cannot.
+      `${ARTICLE} blockquote { zoom: 1.1; background: transparent !important; border: none !important; border-left: 2px solid currentColor !important; border-radius: 0 !important; margin-left: 0 !important; padding: 0.1em 0 0.1em 0.9em !important; }`,
+      `${ARTICLE} blockquote, ${ARTICLE} blockquote * { font-style: italic !important; }`,
+      `${ARTICLE} blockquote p { line-height: 1.45 !important; text-indent: 0 !important; }`,
+    );
+  }
+
+  if (s.financialTables) {
+    rules.push(
+      `${ARTICLE} div:has(> table) { background: transparent !important; border: none !important; border-radius: 0 !important; }`,
+      `${ARTICLE} table { border-collapse: collapse !important; background: transparent !important; border: none !important; border-top: 1.5px solid currentColor !important; border-bottom: 1.5px solid currentColor !important; font-variant-numeric: lining-nums tabular-nums !important; }`,
+      `${ARTICLE} :is(thead, tbody, tr) { background: transparent !important; }`,
+      `${ARTICLE} :is(th, td) { background: transparent !important; border: none !important; border-bottom: 1px solid ${HAIRLINE} !important; padding: 0.3em 1.1em 0.3em 0 !important; }`,
+      `${ARTICLE} :is(th, td):last-child { padding-right: 0 !important; }`,
+      `${ARTICLE} tr:last-child td { border-bottom: none !important; }`,
+      `${ARTICLE} th { border-bottom: 1px solid currentColor !important; font-weight: 600 !important; font-variant-caps: all-small-caps !important; letter-spacing: 0.05em !important; }`,
+    );
+  }
+
+  if (s.userDeck) {
+    rules.push(
+      // Mute once on the container; a per-element color-mix on currentColor compounds with nesting.
+      `${USER} { zoom: 0.94; opacity: 0.82; }`,
+      `${USER}, ${USER} *:not(button):not([role="button"]):not(img):not(svg):not(svg *) { background-color: transparent !important; border-color: transparent !important; box-shadow: none !important; }`,
+      `${USER} *${NOT_CODE} { font-style: italic !important; }`,
+    );
+  }
+
+  if (s.quietTools) {
+    const text = `${TOOL_ROWS} *${NOT_CODE}:not(.enrm-text):not(.enrm-text *):not(svg):not(svg *)`;
+    rules.push(
+      `${text} { font-family: ${SANS} !important; font-variant-caps: normal !important; letter-spacing: 0.005em !important; font-style: normal !important; }`,
+      `${TOOL_ROWS} { opacity: 0.62; transition: opacity 120ms ease; }`,
+      `${TOOL_ROWS}:hover, ${TOOL_ROWS}:focus-within { opacity: 1; }`,
+    );
+  }
+
+  if (s.creditFooter) {
+    rules.push(
+      `${FOOTER} *${NOT_CODE}:not(svg):not(svg *) { font-family: ${SANS} !important; font-variant-caps: normal !important; text-transform: none !important; letter-spacing: 0.01em !important; font-variant-numeric: tabular-nums !important; }`,
+      `${FOOTER} { opacity: 0.55; transition: opacity 120ms ease; }`,
+      `${FOOTER}:hover, ${FOOTER}:focus-within { opacity: 1; }`,
+    );
+  }
+
+  return rules;
+}
+
+/** Mirrors the host's own sanitising of the Interface font value. */
+function sanitizeFontList(value: string): string {
+  return value.replace(/[<>{}();\\]/g, "").replace(/[\r\n]/g, " ").trim();
+}
+
+export function buildCss(settings: TypesetSettings): string {
+  const rules: string[] = [];
+
+  if (settings.smoothing !== "off") {
+    const scope = settings.smoothing === "app" ? ROOTS : `${ROOTS} ${PROSE}`;
+    rules.push(
+      `${scope}, ${scope} * { -webkit-font-smoothing: auto !important; -moz-osx-font-smoothing: auto !important; }`,
+    );
+  }
+
+  if (settings.typography) {
+    rules.push(
+      `${ROOTS} *${NOT_CODE} { text-rendering: optimizeLegibility; font-optical-sizing: auto; font-kerning: normal; }`,
+    );
+  }
+
+  const prose = `${ROOTS} ${PROSE} *${NOT_CODE}`;
+  const features = ['"kern"', '"liga"', '"calt"'];
+  if (settings.oldstyleNumerals) features.push('"onum"', '"pnum"');
+  if (settings.typography || settings.oldstyleNumerals) {
+    rules.push(`${prose} { font-feature-settings: ${features.join(", ")}; }`);
+  }
+
+  const font = sanitizeFontList(settings.chatFont);
+  if (font.length > 0) {
+    rules.push(`${prose} { font-family: ${font} !important; }`);
+  }
+
+  if (settings.chatLineHeight !== "default") {
+    rules.push(`${prose} { line-height: ${settings.chatLineHeight} !important; }`);
+  }
+
+  rules.push(...newspaperRules(settings));
+
+  return `/* paseo-typeset */\n${rules.join("\n")}\n`;
+}
+
+/** Installs or updates the stylesheet. No-op on iOS and Android, which have no document. */
+export function applyTypeset(settings: TypesetSettings): void {
+  const doc = getDocument();
+  if (!doc) return;
+  let style = doc.getElementById(STYLE_ID);
+  if (!style) {
+    style = doc.createElement("style");
+    style.id = STYLE_ID;
+    doc.head.appendChild(style);
+  }
+  style.textContent = buildCss(settings);
+}
+
+export function removeTypeset(): void {
+  getDocument()?.getElementById(STYLE_ID)?.remove();
+}
+
+export interface TypesetDiagnostics {
+  web: boolean;
+  installed: boolean;
+  hostFontRule: boolean;
+  assistantMessages: number;
+  userMessages: number;
+  markdownPreviews: number;
+  headings: number;
+  blockquotes: number;
+  tables: number;
+  toolRows: number;
+  turnFooters: number;
+}
+
+export function diagnose(): TypesetDiagnostics {
+  const doc = getDocument();
+  if (!doc) {
+    return {
+      web: false, installed: false, hostFontRule: false, assistantMessages: 0, userMessages: 0,
+      markdownPreviews: 0, headings: 0, blockquotes: 0, tables: 0, toolRows: 0, turnFooters: 0,
+    };
+  }
+  const count = (id: string) => doc.querySelectorAll(`[data-testid="${id}"]`).length;
+  const all = (selector: string) => doc.querySelectorAll(selector).length;
+  return {
+    web: true,
+    installed: doc.getElementById(STYLE_ID) !== null,
+    hostFontRule: doc.getElementById("paseo-ui-font") !== null,
+    assistantMessages: count("assistant-message"),
+    userMessages: count("user-message"),
+    markdownPreviews: count("markdown-preview-frame"),
+    headings: all(".enrm-text :is(h1, h2, h3, h4, h5, h6)"),
+    blockquotes: all(".enrm-text blockquote"),
+    tables: all(".enrm-text table"),
+    toolRows: count("tool-call-badge") + count("tool-call-group") + count("turn-summary"),
+    turnFooters: count("turn-footer"),
+  };
+}

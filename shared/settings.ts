@@ -1,0 +1,53 @@
+import { defineSettings, settingsRpc } from "@getpaseo/plugin";
+import { z } from "zod";
+
+export const SMOOTHING_SCOPES = ["app", "chat", "off"] as const;
+export const LINE_HEIGHTS = ["default", "1.5", "1.6", "1.7"] as const;
+export const PARAGRAPH_STYLES = ["modern", "print"] as const;
+export const DROP_CAP_STYLES = ["plain", "illuminated", "gotisch", "uncial"] as const;
+
+export const typesetSchema = z.object({
+  /** Where macOS stroke darkening (font-smoothing: auto) is restored. "off" keeps Paseo's antialiased. */
+  smoothing: z.enum(SMOOTHING_SCOPES).default("app"),
+  /** Kerning, ligatures, optical sizing, optimizeLegibility on non-code text. */
+  typography: z.boolean().default(true),
+  /** Old-style (lowercase-height) numerals in chat prose. */
+  oldstyleNumerals: z.boolean().default(false),
+  /** CSS font-family list for chat and Markdown prose. Empty keeps the Interface font. */
+  chatFont: z.string().max(300).default(""),
+  /** Unitless line-height for chat prose. */
+  chatLineHeight: z.enum(LINE_HEIGHTS).default("default"),
+
+  // Newspaper
+  /** Heavier, tighter article headings. */
+  headings: z.boolean().default(true),
+  /** modern: space between paragraphs. print: no gap, first-line indent. */
+  paragraphStyle: z.enum(PARAGRAPH_STYLES).default("modern"),
+  /** Drop cap on the first paragraph of assistant replies that contain headings. */
+  dropCap: z.boolean().default(true),
+  /** plain: the chat font in bold. illuminated (Fraktur), gotisch, uncial: decorative initials in the text colour. */
+  dropCapStyle: z.enum(DROP_CAP_STYLES).default("plain"),
+  /** Blockquotes as pull quotes: larger italic with a left rule. */
+  pullQuotes: z.boolean().default(true),
+  /** Financial-page tables: hairline rules, no fills, tabular numerals. */
+  financialTables: z.boolean().default(true),
+  /** User messages as the article deck: smaller, italic, no bubble. */
+  userDeck: z.boolean().default(true),
+  /** Tool and Thinking rows as quiet small-caps sans metadata. */
+  quietTools: z.boolean().default(true),
+  /** Turn footer as a small muted credit line. */
+  creditFooter: z.boolean().default(true),
+});
+
+export type TypesetSettings = z.output<typeof typesetSchema>;
+
+export const DEFAULT_SETTINGS: TypesetSettings = typesetSchema.parse({});
+
+export const typesetSettings = defineSettings({
+  id: "typeset",
+  scope: "host",
+  version: 1,
+  schema: typesetSchema,
+});
+
+export const typesetSettingsRpc = settingsRpc(typesetSettings.id);

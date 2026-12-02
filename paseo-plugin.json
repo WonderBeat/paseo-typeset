@@ -1,0 +1,8 @@
+{
+  "id": "paseo-typeset",
+  "name": "Typeset",
+  "media": [],
+  "requirements": {
+    "paseo": ">=0.17.4"
+  }
+}
