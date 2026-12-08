@@ -3,7 +3,6 @@ import { z } from "zod";
 
 export const SMOOTHING_SCOPES = ["app", "chat", "off"] as const;
 export const LINE_HEIGHTS = ["default", "1.5", "1.6", "1.7"] as const;
-export const PARAGRAPH_STYLES = ["modern", "print"] as const;
 export const DROP_CAP_STYLES = ["plain", "illuminated", "gotisch", "uncial"] as const;
 
 export const typesetSchema = z.object({
@@ -21,8 +20,8 @@ export const typesetSchema = z.object({
   // Newspaper
   /** Heavier, tighter article headings. */
   headings: z.boolean().default(true),
-  /** modern: space between paragraphs. print: no gap, first-line indent. */
-  paragraphStyle: z.enum(PARAGRAPH_STYLES).default("modern"),
+  titleStyle: z.enum(["inherit", "serif", "script", "courgette"]).default("inherit"),
+  compactParagraphs: z.boolean().default(false),
   /** Drop cap on the first paragraph of assistant replies that contain headings. */
   dropCap: z.boolean().default(true),
   /** plain: the chat font in bold. illuminated (Fraktur), gotisch, uncial: decorative initials in the text colour. */
@@ -37,9 +36,14 @@ export const typesetSchema = z.object({
   quietTools: z.boolean().default(true),
   /** Turn footer as a small muted credit line. */
   creditFooter: z.boolean().default(true),
+  debug: z.boolean().default(false),
 });
 
 export type TypesetSettings = z.output<typeof typesetSchema>;
+
+export function usesScriptTitles(style: TypesetSettings["titleStyle"]): boolean {
+  return style === "script" || style === "courgette";
+}
 
 export const DEFAULT_SETTINGS: TypesetSettings = typesetSchema.parse({});
 

@@ -1,4 +1,5 @@
-import type { TypesetSettings } from "../shared/settings";
+import { usesScriptTitles, type TypesetSettings } from "../shared/settings";
+import { COURGETTE_FACES } from "./fonts/courgette";
 import { INITIAL_FACES, type InitialFace } from "./fonts/initials";
 
 
@@ -38,37 +39,59 @@ const USER = `${ROOTS} [data-testid="user-message"]`;
 const TOOL_ROWS = `${ROOTS} :is([data-testid="tool-call-badge"], [data-testid="tool-call-group"], [data-testid="turn-summary"])`;
 const FOOTER = `${ROOTS} [data-testid="turn-footer"]`;
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif';
+const SERIF = 'Charter, "Iowan Old Style", Georgia, serif';
+const SCRIPT = `"Apple Chancery", "Segoe Print", ${SERIF}`;
 const HAIRLINE = "color-mix(in srgb, currentColor 25%, transparent)";
 
 function newspaperRules(s: TypesetSettings): string[] {
   const rules: string[] = [];
   const H = ":is(h1, h2, h3, h4, h5, h6)";
+  const openingTitle = ":is(h1, h2):not(:is(h1, h2) ~ *)";
+  const script = usesScriptTitles(s.titleStyle);
 
   if (s.headings) {
     rules.push(
-      `${ARTICLE} ${H} { font-weight: 700 !important; letter-spacing: -0.012em !important; line-height: 1.18 !important; margin-top: 1.3em !important; margin-bottom: 0.3em !important; font-feature-settings: "kern", "liga", "lnum" !important; }`,
+      `${ARTICLE} ${H} { font-weight: 700 !important; letter-spacing: -0.012em !important; line-height: 1.18 !important; margin-top: 0.75em !important; margin-bottom: 0.3em !important; font-feature-settings: "kern", "liga", "lnum" !important; }`,
       `${ARTICLE} > ${H}:first-child { margin-top: 0 !important; }`,
       `${ARTICLE} h1 { letter-spacing: -0.02em !important; }`,
+      `${ARTICLE} > ${openingTitle}::after {
+        content: ""; display: block; width: 52px; max-width: 100%; height: 8px; margin-top: 0.18em;
+        background: currentColor; opacity: 0.36;
+        clip-path: polygon(0 44%, 43% 44%, 50% 0, 57% 44%, 100% 44%, 100% 56%, 57% 56%, 50% 100%, 43% 56%, 0 56%);
+      }`,
       // h4-h6 become section kickers.
       // NOT_CODE raises specificity above the chat-font rule, which also uses !important.
       `${ARTICLE} :is(h4, h5, h6)${NOT_CODE}, ${ARTICLE} :is(h4, h5, h6) *${NOT_CODE} { font-family: ${SANS} !important; font-weight: 600 !important; font-variant-caps: all-small-caps !important; letter-spacing: 0.08em !important; }`,
     );
   }
 
-  if (s.paragraphStyle === "print") {
+  if (s.titleStyle !== "inherit") {
+    const heading = `${ARTICLE} :is(h1, h2, h3)`;
+    const title = `${heading}${NOT_CODE}`;
+    const font = s.titleStyle === "courgette" ? `"Typeset Courgette", ${SERIF}` : script ? SCRIPT : SERIF;
+    if (s.titleStyle === "courgette") rules.push(...COURGETTE_FACES);
     rules.push(
-      `${ARTICLE} p { margin-top: 0 !important; margin-bottom: 0 !important; }`,
-      `${ARTICLE} p + p { text-indent: 1.4em !important; }`,
-      // Keep a gap where a paragraph meets a list, quote, table or code block.
-      `${ARTICLE} p:has(+ :not(p)) { margin-bottom: 0.8em !important; }`,
+      `${title}, ${heading} *${NOT_CODE} { font-family: ${font} !important; }`,
+      script
+        ? `${title} { zoom: 1.232; font-weight: 400 !important; letter-spacing: normal !important;
+            word-spacing: 0.16em !important; line-height: 1.5 !important; }`
+        : `${title} { font-weight: 700 !important; }`,
+    );
+  }
+
+  if (s.compactParagraphs) {
+    rules.push(
+      `${ARTICLE} p:has(+ p) { margin-bottom: 0.45em !important; }`,
+      `${ARTICLE} p + p { margin-top: 0 !important; }`,
     );
   }
 
   if (s.dropCap) {
     // The lede: the paragraph right after the message's first h1/h2, not the preamble before it.
-    const lede = `${ROOTS} [data-testid="assistant-message"] .enrm-text > :is(h1, h2):not(:is(h1, h2) ~ *) + p`;
+    const lede = `${ROOTS} [data-testid="assistant-message"] .enrm-text > ${openingTitle} + p`;
     const face: InitialFace | null =
-      s.dropCapStyle === "illuminated" ? INITIAL_FACES.fraktur
+      script ? null
+      : s.dropCapStyle === "illuminated" ? INITIAL_FACES.fraktur
       : s.dropCapStyle === "gotisch" ? INITIAL_FACES.gotisch
       : s.dropCapStyle === "uncial" ? INITIAL_FACES.uncial
       : null;
@@ -83,7 +106,6 @@ function newspaperRules(s: TypesetSettings): string[] {
       `${lede}::first-letter { float: left; font-size: 3.15em; line-height: 0.82; font-weight: 700; padding: 0.07em 0.09em 0 0; font-feature-settings: "lnum"; }`,
       );
     }
-    rules.push(`${lede} { text-indent: 0 !important; }`);
   }
 
   if (s.pullQuotes) {
@@ -91,7 +113,7 @@ function newspaperRules(s: TypesetSettings): string[] {
       // zoom scales the renderer's inline px font sizes; em cannot.
       `${ARTICLE} blockquote { zoom: 1.1; background: transparent !important; border: none !important; border-left: 2px solid currentColor !important; border-radius: 0 !important; margin-left: 0 !important; padding: 0.1em 0 0.1em 0.9em !important; }`,
       `${ARTICLE} blockquote, ${ARTICLE} blockquote * { font-style: italic !important; }`,
-      `${ARTICLE} blockquote p { line-height: 1.45 !important; text-indent: 0 !important; }`,
+      `${ARTICLE} blockquote p { line-height: 1.45 !important; }`,
     );
   }
 
@@ -103,7 +125,7 @@ function newspaperRules(s: TypesetSettings): string[] {
       `${ARTICLE} :is(th, td) { background: transparent !important; border: none !important; border-bottom: 1px solid ${HAIRLINE} !important; padding: 0.3em 1.1em 0.3em 0 !important; }`,
       `${ARTICLE} :is(th, td):last-child { padding-right: 0 !important; }`,
       `${ARTICLE} tr:last-child td { border-bottom: none !important; }`,
-      `${ARTICLE} th { border-bottom: 1px solid currentColor !important; font-weight: 600 !important; font-variant-caps: all-small-caps !important; letter-spacing: 0.05em !important; }`,
+      `${ARTICLE} th { border-bottom: 1px solid currentColor !important; font-weight: 700 !important; }`,
     );
   }
 

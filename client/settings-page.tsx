@@ -2,15 +2,16 @@ import { useSettings } from "@getpaseo/plugin/client";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 import {
   SettingsAction,
-  SettingsInput,
+  SettingsCard,
   SettingsRow,
   SettingsSection,
   SettingsSelect,
   SettingsSwitch,
+  TextInput,
 } from "@getpaseo/plugin/client/ui";
 import { useEffect, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
-import { DEFAULT_SETTINGS, typesetSettings, type TypesetSettings } from "../shared/settings";
+import { Pressable, ScrollView, Text, View } from "react-native";
+import { DEFAULT_SETTINGS, typesetSettings, usesScriptTitles, type TypesetSettings } from "../shared/settings";
 import { applyTypeset, diagnose } from "./stylesheet";
 
 const SMOOTHING_OPTIONS = [
@@ -26,9 +27,11 @@ const LINE_HEIGHT_OPTIONS = [
   { value: "1.7", label: "1.7" },
 ] as const;
 
-const PARAGRAPH_OPTIONS = [
-  { value: "modern", label: "Modern (space between)" },
-  { value: "print", label: "Print (first-line indent)" },
+const TITLE_STYLE_OPTIONS = [
+  { value: "inherit", label: "Use chat font" },
+  { value: "serif", label: "Editorial serif" },
+  { value: "script", label: "Chancery (system font)" },
+  { value: "courgette", label: "Courgette (bundled)" },
 ] as const;
 
 const DROP_CAP_OPTIONS = [
@@ -51,13 +54,13 @@ export function TypesetSettingsPage({ theme }: PluginSurfaceProps) {
   const settings = useSettings(typesetSettings);
   const values: TypesetSettings = settings.status === "ready" ? settings.values : DEFAULT_SETTINGS;
   const [fontDraft, setFontDraft] = useState<string | null>(null);
-  const [diag, setDiag] = useState(diagnose);
+  const [diag, setDiag] = useState<ReturnType<typeof diagnose> | null>(null);
 
   // Keep the live stylesheet in step with whatever the page shows.
   useEffect(() => {
     if (settings.status === "ready") {
       applyTypeset(settings.values);
-      setDiag(diagnose());
+      setDiag(settings.values.debug ? diagnose() : null);
     }
   }, [settings.status, settings.status === "ready" ? settings.values : null]);
 
@@ -76,175 +79,268 @@ export function TypesetSettingsPage({ theme }: PluginSurfaceProps) {
     ...(presetValue === "custom" ? [{ value: "custom", label: "Custom" }] : []),
   ];
 
-  const muted = { color: theme.colors.foregroundMuted, fontSize: 12 };
+  const fontValue = fontDraft ?? values.chatFont;
+  const canApplyFont = ready && fontValue.trim() !== values.chatFont;
+  const applyFont = () => {
+    if (!canApplyFont) return;
+    update({ chatFont: fontValue.trim() });
+    setFontDraft(null);
+  };
+  const scriptTitles = usesScriptTitles(values.titleStyle);
+  const { colors } = theme;
+  const muted = { color: colors.foregroundMuted, fontSize: 12 };
 
   return (
-    <ScrollView contentContainerStyle={{ gap: 24, paddingBottom: 32 }}>
+    <ScrollView contentContainerStyle={{ width: "100%", maxWidth: 720, gap: 16, paddingBottom: 32 }}>
       {settings.status === "error" || settings.status === "invalid" ? (
         <Text style={{ color: theme.colors.statusDanger }}>{settings.error}</Text>
       ) : null}
 
       <SettingsSection title="Rendering">
-        <SettingsSelect
-          label="Font smoothing"
-          hint="Paseo forces grayscale antialiasing, which thins light text on dark themes. This restores macOS stroke darkening."
-          value={values.smoothing}
-          options={SMOOTHING_OPTIONS}
-          onValueChange={(smoothing) => update({ smoothing })}
-          disabled={!ready}
-        />
-        <SettingsSwitch
-          label="Typographic features"
-          hint="Kerning, ligatures, optical sizing and optimizeLegibility on non-code text"
-          value={values.typography}
-          onValueChange={(typography) => update({ typography })}
-          disabled={!ready}
-        />
+        <SettingsCard>
+          <SettingsSelect
+            label="Font smoothing"
+            hint="Paseo forces grayscale antialiasing, which thins light text on dark themes. This restores macOS stroke darkening."
+            value={values.smoothing}
+            options={SMOOTHING_OPTIONS}
+            onValueChange={(smoothing) => update({ smoothing })}
+            disabled={!ready}
+          />
+          <SettingsSwitch
+            label="Typographic features"
+            hint="Kerning, ligatures, optical sizing and optimizeLegibility on non-code text"
+            value={values.typography}
+            onValueChange={(typography) => update({ typography })}
+            disabled={!ready}
+          />
+        </SettingsCard>
       </SettingsSection>
 
       <SettingsSection title="Chat prose">
-        <SettingsSelect
-          label="Chat font"
-          hint="Applies to chat messages and Markdown previews only. Sidebar, tabs and code keep their fonts."
-          value={presetValue === "" ? "interface" : presetValue}
-          options={presetOptions}
-          onValueChange={(value) => {
-            if (value === "custom") return;
-            setFontDraft(null);
-            update({ chatFont: value === "interface" ? "" : value });
-          }}
-          disabled={!ready}
-        />
-        <SettingsInput
-          key={`font-${values.chatFont}`}
-          label="Custom font list"
-          hint="CSS font-family list, e.g. Newsreader, Charter, serif"
-          initialValue={values.chatFont}
-          placeholder="Interface font"
-          onChangeText={setFontDraft}
-          disabled={!ready}
-        />
-        <SettingsAction
-          label="Apply custom font"
-          actionLabel="Apply"
-          disabled={!ready || fontDraft === null || fontDraft === values.chatFont}
-          onPress={() => {
-            if (fontDraft === null) return;
-            update({ chatFont: fontDraft.trim() });
-            setFontDraft(null);
-          }}
-        />
-        <SettingsSelect
-          label="Line height"
-          value={values.chatLineHeight}
-          options={LINE_HEIGHT_OPTIONS}
-          onValueChange={(chatLineHeight) => update({ chatLineHeight })}
-          disabled={!ready}
-        />
-        <SettingsSwitch
-          label="Old-style numerals"
-          hint="Book-style figures that sit at lowercase height. Needs a font that has them (Charter, Iowan, Georgia do)."
-          value={values.oldstyleNumerals}
-          onValueChange={(oldstyleNumerals) => update({ oldstyleNumerals })}
-          disabled={!ready}
-        />
+        <SettingsCard>
+          <SettingsSelect
+            label="Chat font"
+            hint="Applies to chat messages and Markdown previews only. Sidebar, tabs and code keep their fonts."
+            value={presetValue === "" ? "interface" : presetValue}
+            options={presetOptions}
+            onValueChange={(value) => {
+              if (value === "custom") return;
+              setFontDraft(null);
+              update({ chatFont: value === "interface" ? "" : value });
+            }}
+            disabled={!ready}
+          />
+          <View style={{
+            padding: 16,
+            flexDirection: "row",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: 12,
+          }}>
+            <View style={{ flexBasis: 200, flexGrow: 1, flexShrink: 1, gap: 3 }}>
+              <Text style={{ color: colors.foreground, fontSize: 14, fontWeight: "500" }}>
+                Custom font list
+              </Text>
+              <Text style={muted}>Comma-separated, e.g. Newsreader, Charter, serif.</Text>
+            </View>
+            <View style={{
+              flexBasis: 280,
+              flexGrow: 1,
+              flexShrink: 1,
+              flexDirection: "row",
+              alignItems: "center",
+              gap: 8,
+            }}>
+              <TextInput
+                accessibilityLabel="Custom font list"
+                value={fontValue}
+                placeholder="Interface font"
+                placeholderTextColor={colors.foregroundMuted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                editable={ready}
+                onChangeText={setFontDraft}
+                onSubmitEditing={applyFont}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  paddingHorizontal: 12,
+                  paddingVertical: 8,
+                  borderRadius: 8,
+                  backgroundColor: colors.surface2,
+                  color: colors.foreground,
+                  fontSize: 14,
+                }}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Apply custom font"
+                accessibilityState={{ disabled: !canApplyFont }}
+                disabled={!canApplyFont}
+                onPress={applyFont}
+                style={({ pressed }) => ({
+                  borderWidth: 1,
+                  borderColor: colors.border,
+                  borderRadius: 999,
+                  paddingHorizontal: 12,
+                  paddingVertical: 7,
+                  opacity: !canApplyFont || pressed ? 0.55 : 1,
+                })}
+              >
+                <Text style={{ color: colors.foreground, fontSize: 14 }}>Apply</Text>
+              </Pressable>
+            </View>
+          </View>
+          <SettingsSelect
+            label="Line height"
+            value={values.chatLineHeight}
+            options={LINE_HEIGHT_OPTIONS}
+            onValueChange={(chatLineHeight) => update({ chatLineHeight })}
+            disabled={!ready}
+          />
+          <SettingsSwitch
+            label="Old-style numerals"
+            hint="Book-style figures that sit at lowercase height. Needs a font that has them (Charter, Iowan, Georgia do)."
+            value={values.oldstyleNumerals}
+            onValueChange={(oldstyleNumerals) => update({ oldstyleNumerals })}
+            disabled={!ready}
+          />
+        </SettingsCard>
       </SettingsSection>
 
       <SettingsSection title="Newspaper">
-        <SettingsSwitch
-          label="Article headings"
-          hint="Heavier, tighter headings; level 4-6 become small-caps section kickers"
-          value={values.headings}
-          onValueChange={(headings) => update({ headings })}
-          disabled={!ready}
-        />
-        <SettingsSelect
-          label="Paragraphs"
-          value={values.paragraphStyle}
-          options={PARAGRAPH_OPTIONS}
-          onValueChange={(paragraphStyle) => update({ paragraphStyle })}
-          disabled={!ready}
-        />
-        <SettingsSwitch
-          label="Drop cap"
-          hint="Opening paragraph after the first main heading of an assistant reply"
-          value={values.dropCap}
-          onValueChange={(dropCap) => update({ dropCap })}
-          disabled={!ready}
-        />
-        <SettingsSelect
-          label="Drop cap style"
-          hint="Decorative initials use embedded SIL OFL fonts: UnifrakturMaguntia, Grenze Gotisch, Uncial Antiqua"
-          value={values.dropCapStyle}
-          options={DROP_CAP_OPTIONS}
-          onValueChange={(dropCapStyle) => update({ dropCapStyle })}
-          disabled={!ready || !values.dropCap}
-        />
-        <SettingsSwitch
-          label="Pull-quote blockquotes"
-          hint="Larger italic text with a left rule"
-          value={values.pullQuotes}
-          onValueChange={(pullQuotes) => update({ pullQuotes })}
-          disabled={!ready}
-        />
-        <SettingsSwitch
-          label="Financial-page tables"
-          hint="Hairline rules, no fills, digits aligned in columns"
-          value={values.financialTables}
-          onValueChange={(financialTables) => update({ financialTables })}
-          disabled={!ready}
-        />
-        <SettingsSwitch
-          label="Your messages as subheadings"
-          hint="Smaller, italic and muted, without the bubble"
-          value={values.userDeck}
-          onValueChange={(userDeck) => update({ userDeck })}
-          disabled={!ready}
-        />
-        <SettingsSwitch
-          label="Quiet tool and Thinking rows"
-          hint="Muted sans metadata; full strength on hover"
-          value={values.quietTools}
-          onValueChange={(quietTools) => update({ quietTools })}
-          disabled={!ready}
-        />
-        <SettingsSwitch
-          label="Credit-line turn footer"
-          hint="Small, muted time and metrics; full strength on hover"
-          value={values.creditFooter}
-          onValueChange={(creditFooter) => update({ creditFooter })}
-          disabled={!ready}
-        />
+        <SettingsCard>
+          <SettingsSwitch
+            label="Article headings"
+            hint="Adds a small ornament under the opening title and styles headings 4–6 in small caps."
+            value={values.headings}
+            onValueChange={(headings) => update({ headings })}
+            disabled={!ready}
+          />
+          <SettingsSelect
+            label="Title style"
+            hint="For Markdown headings 1–3. Courgette uses the same bundled font on desktop and web."
+            value={values.titleStyle}
+            options={TITLE_STYLE_OPTIONS}
+            onValueChange={(titleStyle) => update({ titleStyle })}
+            disabled={!ready}
+          />
+          <SettingsSwitch
+            label="Compact paragraph spacing"
+            hint="Smaller gaps between paragraphs, without changing line height or adding indents."
+            value={values.compactParagraphs}
+            onValueChange={(compactParagraphs) => update({ compactParagraphs })}
+            disabled={!ready}
+          />
+          <SettingsSwitch
+            label="Drop cap"
+            hint="Opening paragraph after the first main heading of an assistant reply"
+            value={values.dropCap}
+            onValueChange={(dropCap) => update({ dropCap })}
+            disabled={!ready}
+          />
+          <SettingsSelect
+            label="Drop cap style"
+            hint={scriptTitles ? "Script titles use a plain drop cap." : "Choose a plain or decorative initial."}
+            value={scriptTitles ? "plain" : values.dropCapStyle}
+            options={DROP_CAP_OPTIONS}
+            onValueChange={(dropCapStyle) => update({ dropCapStyle })}
+            disabled={!ready || !values.dropCap || scriptTitles}
+          />
+          <SettingsSwitch
+            label="Pull-quote blockquotes"
+            hint="Larger italic text with a left rule"
+            value={values.pullQuotes}
+            onValueChange={(pullQuotes) => update({ pullQuotes })}
+            disabled={!ready}
+          />
+          <SettingsSwitch
+            label="Financial-page tables"
+            hint="Hairline rules, no fills, digits aligned in columns"
+            value={values.financialTables}
+            onValueChange={(financialTables) => update({ financialTables })}
+            disabled={!ready}
+          />
+          <SettingsSwitch
+            label="Your messages as subheadings"
+            hint="Smaller, italic and muted, without the bubble"
+            value={values.userDeck}
+            onValueChange={(userDeck) => update({ userDeck })}
+            disabled={!ready}
+          />
+          <SettingsSwitch
+            label="Quiet tool and Thinking rows"
+            hint="Muted sans metadata; full strength on hover"
+            value={values.quietTools}
+            onValueChange={(quietTools) => update({ quietTools })}
+            disabled={!ready}
+          />
+          <SettingsSwitch
+            label="Credit-line turn footer"
+            hint="Small, muted time and metrics; full strength on hover"
+            value={values.creditFooter}
+            onValueChange={(creditFooter) => update({ creditFooter })}
+            disabled={!ready}
+          />
+        </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Status">
-        <SettingsRow
-          label="Stylesheet"
-          hint={
-            diag.web
-              ? `${diag.installed ? "Installed" : "Not installed"} · host font rule ${diag.hostFontRule ? "present" : "absent"}`
-              : "Not available on this platform (iOS/Android)"
-          }
-        />
-        <SettingsRow
-          label="Matched chat elements"
-          hint={`${diag.assistantMessages} assistant · ${diag.userMessages} user · ${diag.markdownPreviews} Markdown previews (counts what is mounted now)`}
-        />
-        <SettingsRow
-          label="Matched article elements"
-          hint={`${diag.headings} headings · ${diag.blockquotes} quotes · ${diag.tables} tables · ${diag.toolRows} tool rows · ${diag.turnFooters} footers`}
-        />
-        <SettingsAction label="Refresh status" actionLabel="Refresh" onPress={() => setDiag(diagnose())} />
-        <SettingsAction
-          label="Reset to defaults"
-          actionLabel="Reset"
-          disabled={!ready}
-          onPress={() => {
-            setFontDraft(null);
-            void settings.reset();
-          }}
-        />
+      <SettingsSection title="Advanced">
+        <SettingsCard>
+          <SettingsSwitch
+            label="Debug"
+            hint="Show stylesheet and chat diagnostics"
+            value={values.debug}
+            onValueChange={(debug) => update({ debug })}
+            disabled={!ready}
+          />
+          <SettingsAction
+            label="Reset to defaults"
+            actionLabel="Reset"
+            disabled={!ready}
+            onPress={() => {
+              setFontDraft(null);
+              void settings.reset();
+            }}
+          />
+        </SettingsCard>
       </SettingsSection>
+
+      {values.debug && diag ? (
+        <SettingsSection title="Debug">
+          <SettingsCard>
+            <SettingsRow
+              label="Stylesheet"
+              hint={diag.web
+                ? [
+                    diag.installed ? "Installed" : "Not installed",
+                    `host font rule ${diag.hostFontRule ? "present" : "absent"}`,
+                  ].join(" · ")
+                : "Not available on this platform (iOS/Android)"}
+            />
+            <SettingsRow
+              label="Matched chat elements"
+              hint={`${diag.assistantMessages} assistant · ${diag.userMessages} user · ${diag.markdownPreviews} Markdown previews`}
+            />
+            <SettingsRow
+              label="Matched article elements"
+              hint={[
+                `${diag.headings} headings`,
+                `${diag.blockquotes} quotes`,
+                `${diag.tables} tables`,
+                `${diag.toolRows} tool rows`,
+                `${diag.turnFooters} footers`,
+              ].join(" · ")}
+            />
+            <SettingsAction
+              label="Refresh diagnostics"
+              hint="Counts only currently mounted elements"
+              actionLabel="Refresh"
+              onPress={() => setDiag(diagnose())}
+            />
+          </SettingsCard>
+        </SettingsSection>
+      ) : null}
       <View>
         <Text style={muted}>Desktop and web only. Uses an injected stylesheet, so a Paseo update can change what it matches.</Text>
       </View>
