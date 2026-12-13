@@ -30,8 +30,9 @@ export const typesetSchema = z.object({
   dropCapStyle: z.enum(DROP_CAP_STYLES).default("plain"),
   /** Blockquotes as pull quotes: larger italic with a left rule. */
   pullQuotes: z.boolean().default(true),
-  /** Financial-page tables: hairline rules, no fills, tabular numerals. */
+  /** Keep the original switch as the opt-out for existing settings. */
   financialTables: z.boolean().default(true),
+  tableStyle: z.enum(["ruled", "striped", "grid"]).default("ruled"),
   /** User messages as the article deck: smaller, italic, no bubble. */
   userDeck: z.boolean().default(true),
   /** Tool and Thinking rows as quiet small-caps sans metadata. */

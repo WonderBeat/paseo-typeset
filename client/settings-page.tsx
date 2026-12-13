@@ -13,7 +13,14 @@ import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { DEFAULT_SETTINGS, typesetSettings, usesScriptTitles, type TypesetSettings } from "../shared/settings";
 import { BODY_FONTS, EDITIONS, editionPatch } from "./presets";
+import { GROUPS, LiveSample, type Group } from "./web";
 import { applyTypeset, diagnose } from "./stylesheet";
+
+const SWITCHES = {
+  Text: [["headings", "Styled headings"], ["compactParagraphs", "Compact paragraphs"]],
+  "Quotes & tables": [["pullQuotes", "Pull quotes"]],
+  Conversation: [["userDeck", "Unboxed messages"], ["quietTools", "Quiet tool notes"], ["creditFooter", "Muted footer"]],
+} as const;
 
 const SMOOTHING_OPTIONS = [
   { value: "app", label: "Whole app" },
@@ -60,6 +67,7 @@ const FONT_PRESETS = [
 export function TypesetSettingsPage({ theme }: PluginSurfaceProps) {
   const settings = useSettings(typesetSettings);
   const values: TypesetSettings = settings.status === "ready" ? settings.values : DEFAULT_SETTINGS;
+  const [group, setGroup] = useState<Group>("Text");
   const [fontDraft, setFontDraft] = useState<string | null>(null);
   const [diag, setDiag] = useState<ReturnType<typeof diagnose> | null>(null);
 
@@ -118,6 +126,81 @@ export function TypesetSettingsPage({ theme }: PluginSurfaceProps) {
           />
         </SettingsCard>
         <Text style={muted}>Changing presets replaces font, spacing and article styles. Fine-tune them below.</Text>
+      </SettingsSection>
+
+      <SettingsSection title="Live preview">
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+          {GROUPS.map((name) => (
+            <Pressable
+              key={name}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: group === name }}
+              onPress={() => setGroup(name)}
+              style={{
+                borderRadius: 16, paddingHorizontal: 12, paddingVertical: 7,
+                backgroundColor: group === name ? colors.foreground : "transparent",
+              }}
+            >
+              <Text style={{ color: group === name ? colors.surface0 : colors.foregroundMuted, fontSize: 13 }}>
+                {name}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+        <SettingsCard>
+          <LiveSample group={group} theme={theme} />
+        </SettingsCard>
+        <SettingsCard>
+          {SWITCHES[group].map(([key, label]) => (
+            <SettingsSwitch
+              key={key}
+              label={label}
+              value={values[key]}
+              onValueChange={(enabled) => update({ [key]: enabled })}
+              disabled={!ready}
+            />
+          ))}
+          {group === "Quotes & tables" ? (
+            <SettingsSelect
+              label="Table style"
+              value={values.financialTables ? values.tableStyle : "default"}
+              options={[
+                { value: "default", label: "Paseo default" },
+                { value: "ruled", label: "Ruled" },
+                { value: "striped", label: "Striped" },
+                { value: "grid", label: "Grid" },
+              ] as const}
+              onValueChange={(tableStyle) => update(tableStyle === "default"
+                ? { financialTables: false }
+                : { financialTables: true, tableStyle })}
+              disabled={!ready}
+            />
+          ) : null}
+          {group === "Text" ? (
+            <SettingsSelect
+              label="Heading font"
+              value={values.titleStyle}
+              options={TITLE_STYLE_OPTIONS}
+              onValueChange={(titleStyle) => update({ titleStyle })}
+              disabled={!ready}
+            />
+          ) : null}
+          {group === "Text" ? (
+            <SettingsSelect
+              label="Drop cap"
+              hint={scriptTitles ? "Script headings support plain initials only." : undefined}
+              value={!values.dropCap ? "off" : scriptTitles ? "plain" : values.dropCapStyle}
+              options={[
+                { value: "off", label: "Off" },
+                ...(scriptTitles ? DROP_CAP_OPTIONS.slice(0, 1) : DROP_CAP_OPTIONS),
+              ]}
+              onValueChange={(style) => update(style === "off"
+                ? { dropCap: false }
+                : { dropCap: true, dropCapStyle: style })}
+              disabled={!ready}
+            />
+          ) : null}
+        </SettingsCard>
       </SettingsSection>
 
       <SettingsSection title="Rendering">
@@ -232,82 +315,7 @@ export function TypesetSettingsPage({ theme }: PluginSurfaceProps) {
         </SettingsCard>
       </SettingsSection>
 
-      <SettingsSection title="Newspaper">
-        <SettingsCard>
-          <SettingsSwitch
-            label="Article headings"
-            hint="Adds a small ornament under the opening title and styles headings 4–6 in small caps."
-            value={values.headings}
-            onValueChange={(headings) => update({ headings })}
-            disabled={!ready}
-          />
-          <SettingsSelect
-            label="Title style"
-            hint="For Markdown headings 1–3. Courgette uses the same bundled font on desktop and web."
-            value={values.titleStyle}
-            options={TITLE_STYLE_OPTIONS}
-            onValueChange={(titleStyle) => update({ titleStyle })}
-            disabled={!ready}
-          />
-          <SettingsSwitch
-            label="Compact paragraph spacing"
-            hint="Smaller gaps between paragraphs, without changing line height or adding indents."
-            value={values.compactParagraphs}
-            onValueChange={(compactParagraphs) => update({ compactParagraphs })}
-            disabled={!ready}
-          />
-          <SettingsSwitch
-            label="Drop cap"
-            hint="Opening paragraph after the first main heading of an assistant reply"
-            value={values.dropCap}
-            onValueChange={(dropCap) => update({ dropCap })}
-            disabled={!ready}
-          />
-          <SettingsSelect
-            label="Drop cap style"
-            hint={scriptTitles ? "Script titles use a plain drop cap." : "Choose a plain or decorative initial."}
-            value={scriptTitles ? "plain" : values.dropCapStyle}
-            options={DROP_CAP_OPTIONS}
-            onValueChange={(dropCapStyle) => update({ dropCapStyle })}
-            disabled={!ready || !values.dropCap || scriptTitles}
-          />
-          <SettingsSwitch
-            label="Pull-quote blockquotes"
-            hint="Larger italic text with a left rule"
-            value={values.pullQuotes}
-            onValueChange={(pullQuotes) => update({ pullQuotes })}
-            disabled={!ready}
-          />
-          <SettingsSwitch
-            label="Financial-page tables"
-            hint="Hairline rules, no fills, digits aligned in columns"
-            value={values.financialTables}
-            onValueChange={(financialTables) => update({ financialTables })}
-            disabled={!ready}
-          />
-          <SettingsSwitch
-            label="Your messages as subheadings"
-            hint="Smaller, italic and muted, without the bubble"
-            value={values.userDeck}
-            onValueChange={(userDeck) => update({ userDeck })}
-            disabled={!ready}
-          />
-          <SettingsSwitch
-            label="Quiet tool and Thinking rows"
-            hint="Compact notes with a faint side rule; full contrast on hover or focus"
-            value={values.quietTools}
-            onValueChange={(quietTools) => update({ quietTools })}
-            disabled={!ready}
-          />
-          <SettingsSwitch
-            label="Credit-line turn footer"
-            hint="Small, muted time and metrics; full strength on hover"
-            value={values.creditFooter}
-            onValueChange={(creditFooter) => update({ creditFooter })}
-            disabled={!ready}
-          />
-        </SettingsCard>
-      </SettingsSection>
+
 
       <SettingsSection title="Advanced">
         <SettingsCard>

@@ -25,7 +25,6 @@ export function editionPatch(edition: TypesetSettings["edition"]): Partial<Types
     dropCap: edition !== "journal",
     dropCapStyle: edition === "manuscript" ? "illuminated" : "plain",
     pullQuotes: edition !== "journal",
-    financialTables: true,
     quietTools: true,
   };
 }

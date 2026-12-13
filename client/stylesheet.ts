@@ -27,7 +27,10 @@ function getDocument(): MiniDocument | null {
 /** Roots the host's font rule targets; prefixing with an id beats `:is(#root, #overlay-root) *:not(...)`. */
 const ROOTS = ":is(#root, #overlay-root)";
 /** Chat and Markdown prose containers (react-native-web renders testID as data-testid). */
-const PROSE = ':is([data-testid="assistant-message"], [data-testid="user-message"], [data-testid="markdown-preview-frame"])';
+const ASSISTANT = ':is([data-testid="assistant-message"], [data-typeset-sample="article"])';
+const QUESTION = ':is([data-testid="user-message"], [data-typeset-sample="user"])';
+const MARKDOWN = `:is(${ASSISTANT}, [data-testid="markdown-preview-frame"])`;
+const PROSE = `:is(${MARKDOWN}, ${QUESTION})`;
 /** Code surfaces are marked by the host with data-pmono. */
 const NOT_CODE = ":not([data-pmono]):not([data-pmono] *):where(:not(code, code *, pre, pre *, .katex, .katex *))";
 /**
@@ -35,10 +38,12 @@ const NOT_CODE = ":not([data-pmono]):not([data-pmono] *):where(:not(code, code *
  * (react-native-enriched-markdown, web) emits real h1-h6/p/blockquote/table
  * elements inside `.enrm-text`, with inline styles, hence the !important below.
  */
-const ARTICLE = `${ROOTS} :is([data-testid="assistant-message"], [data-testid="markdown-preview-frame"]) .enrm-text`;
-const USER = `${ROOTS} [data-testid="user-message"]`;
-const TOOL_ROWS = `${ROOTS} :is([data-testid="tool-call-badge"], [data-testid="tool-call-group"], [data-testid="turn-summary"])`;
-const FOOTER = `${ROOTS} [data-testid="turn-footer"]`;
+const BODY = ':is(.enrm-text, [data-typeset-sample="body"])';
+const ARTICLE = `${ROOTS} ${MARKDOWN} ${BODY}`;
+const USER = `${ROOTS} ${QUESTION}`;
+const TOOL_ROWS = `${ROOTS} :is([data-testid="tool-call-badge"], [data-testid="tool-call-group"],
+  [data-testid="turn-summary"], [data-typeset-sample="tools"])`;
+const FOOTER = `${ROOTS} :is([data-testid="turn-footer"], [data-typeset-sample="footer"])`;
 const SANS = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif';
 const SERIF = 'Charter, "Iowan Old Style", Georgia, serif';
 const SCRIPT = `"Apple Chancery", "Segoe Print", ${SERIF}`;
@@ -129,7 +134,7 @@ function newspaperRules(s: TypesetSettings): string[] {
 
   if (s.dropCap) {
     // The lede: the paragraph right after the message's first h1/h2, not the preamble before it.
-    const lede = `${ROOTS} [data-testid="assistant-message"] .enrm-text > ${openingTitle} + p`;
+    const lede = `${ROOTS} ${ASSISTANT} ${BODY} > ${openingTitle} + p`;
     const face: InitialFace | null =
       script ? null
       : s.dropCapStyle === "illuminated" ? INITIAL_FACES.fraktur
@@ -159,15 +164,37 @@ function newspaperRules(s: TypesetSettings): string[] {
   }
 
   if (s.financialTables) {
+    const ruled = s.tableStyle === "ruled";
+    const edge = ruled ? "1.5px solid currentColor" : "none";
+    const border = s.tableStyle === "grid" ? `1px solid ${HAIRLINE}` : "none";
     rules.push(
       `${ARTICLE} div:has(> table) { background: transparent !important; border: none !important; border-radius: 0 !important; }`,
-      `${ARTICLE} table { border-collapse: collapse !important; background: transparent !important; border: none !important; border-top: 1.5px solid currentColor !important; border-bottom: 1.5px solid currentColor !important; font-variant-numeric: lining-nums tabular-nums !important; }`,
+      `${ARTICLE} table {
+        border-collapse: collapse !important; background: transparent !important;
+        border: none !important; border-block: ${edge} !important;
+        font-variant-numeric: lining-nums tabular-nums !important;
+      }`,
       `${ARTICLE} :is(thead, tbody, tr) { background: transparent !important; }`,
-      `${ARTICLE} :is(th, td) { background: transparent !important; border: none !important; border-bottom: 1px solid ${HAIRLINE} !important; padding: 0.3em 1.1em 0.3em 0 !important; }`,
-      `${ARTICLE} :is(th, td):last-child { padding-right: 0 !important; }`,
-      `${ARTICLE} tr:last-child td { border-bottom: none !important; }`,
-      `${ARTICLE} th { border-bottom: 1px solid currentColor !important; font-weight: 700 !important; }`,
+      `${ARTICLE} :is(th, td) {
+        background: transparent !important; border: ${border} !important;
+        padding: ${ruled ? "0.3em 1.1em 0.3em 0" : "0.35em 0.65em"} !important;
+      }`,
+      `${ARTICLE} th { font-weight: 700 !important; }`,
     );
+    if (ruled) {
+      rules.push(
+        `${ARTICLE} :is(th, td):last-child { padding-right: 0 !important; }`,
+        `${ARTICLE} tr:not(:last-child) td { border-bottom: 1px solid ${HAIRLINE} !important; }`,
+        `${ARTICLE} th { border-bottom: 1px solid currentColor !important; }`,
+      );
+    } else {
+      rules.push(`${ARTICLE} th { background: color-mix(in srgb, currentColor 12%, transparent) !important; }`);
+      if (s.tableStyle === "striped") {
+        rules.push(`${ARTICLE} tbody tr:nth-child(even) td {
+          background: color-mix(in srgb, currentColor 6%, transparent) !important;
+        }`);
+      }
+    }
   }
 
   if (s.userDeck) {
