@@ -1,20 +1,15 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { DEFAULT_SETTINGS, typesetSettings, typesetSettingsRpc } from "./shared/settings";
+import { settingsWatch } from "./shared/settings";
 import { TypesetSettingsPage } from "./client/settings-page";
 import { applyTypeset, removeTypeset } from "./client/stylesheet";
 
 export default function contribute(client: PluginClientContext) {
-  // Paint with defaults immediately, then switch to saved settings once read.
-  applyTypeset(DEFAULT_SETTINGS);
-  let disposed = false;
-  void client
-    .rpc(typesetSettingsRpc.read, {})
-    .then((result) => {
-      if (disposed || result.status !== "ready") return;
-      const parsed = typesetSettings.schema.safeParse(result.values);
-      if (parsed.success) applyTypeset(parsed.data);
-    })
-    .catch(() => {});
+  const report = (error: unknown) => console.warn("Typeset: could not sync reading settings", error);
+  const stop = client.subscribe(settingsWatch, {}, state => {
+    if (state.status === "ready") applyTypeset(state.values);
+    else report(state.error);
+  }, { onClosed: ({ error }) => { if (error) report(error); } });
+  void stop.ready.catch(report);
 
   const removeSettings = client.addSettingsScreen({
     id: "typeset",
@@ -24,7 +19,7 @@ export default function contribute(client: PluginClientContext) {
   });
 
   return () => {
-    disposed = true;
+    stop();
     removeSettings();
     removeTypeset();
   };

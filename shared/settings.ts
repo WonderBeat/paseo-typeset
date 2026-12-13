@@ -1,4 +1,4 @@
-import { defineSettings, settingsRpc } from "@getpaseo/plugin";
+import { defineSettings, defineSubscription } from "@getpaseo/plugin";
 import { z } from "zod";
 
 export const SMOOTHING_SCOPES = ["app", "chat", "off"] as const;
@@ -16,6 +16,7 @@ export const typesetSchema = z.object({
   chatFont: z.string().max(300).default(""),
   /** Unitless line-height for chat prose. */
   chatLineHeight: z.enum(LINE_HEIGHTS).default("default"),
+  readingWidth: z.enum(["full", "58", "72", "88"]).default("full"),
 
   edition: z.enum(["classic", "editorial", "journal", "manuscript"]).default("classic"),
 
@@ -57,4 +58,11 @@ export const typesetSettings = defineSettings({
   schema: typesetSchema,
 });
 
-export const typesetSettingsRpc = settingsRpc(typesetSettings.id);
+export const settingsWatch = defineSubscription({
+  name: "typeset.watch",
+  input: z.object({}),
+  event: z.discriminatedUnion("status", [
+    z.object({ status: z.literal("ready"), values: typesetSchema, revision: z.string() }),
+    z.object({ status: z.literal("invalid"), error: z.string(), revision: z.string() }),
+  ]),
+});

@@ -7,10 +7,10 @@ export const BODY_FONTS = {
 };
 
 export const EDITIONS = [
-  { value: "classic", label: "Classic", hint: "Original Paseo Typeset layout with your existing controls." },
-  { value: "editorial", label: "Editorial", hint: "Source Serif 4, Fraunces headings and generous spacing." },
-  { value: "journal", label: "Technical Journal", hint: "IBM Plex, compact lists and numbered sections." },
-  { value: "manuscript", label: "Manuscript", hint: "EB Garamond, a Courgette opening and illuminated initials." },
+  { value: "editorial", label: "Editorial", hint: "Bold headings and room to breathe." },
+  { value: "journal", label: "Technical Journal", hint: "Compact lists and numbered sections." },
+  { value: "manuscript", label: "Manuscript", hint: "Handwritten titles and decorative initials." },
+  { value: "classic", label: "Classic", hint: "Use Paseo’s own font." },
 ] as const;
 
 export function editionPatch(edition: TypesetSettings["edition"]): Partial<TypesetSettings> {

@@ -13,8 +13,8 @@ import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { DEFAULT_SETTINGS, typesetSettings, usesScriptTitles, type TypesetSettings } from "../shared/settings";
 import { BODY_FONTS, EDITIONS, editionPatch } from "./presets";
-import { GROUPS, LiveSample, type Group } from "./web";
-import { applyTypeset, diagnose } from "./stylesheet";
+import { GROUPS, LiveSample, Specimen, SpecimenFonts, type Group } from "./web";
+import { diagnose } from "./stylesheet";
 
 const SWITCHES = {
   Text: [["headings", "Styled headings"], ["compactParagraphs", "Compact paragraphs"]],
@@ -71,21 +71,14 @@ export function TypesetSettingsPage({ theme }: PluginSurfaceProps) {
   const [fontDraft, setFontDraft] = useState<string | null>(null);
   const [diag, setDiag] = useState<ReturnType<typeof diagnose> | null>(null);
 
-  // Keep the live stylesheet in step with whatever the page shows.
   useEffect(() => {
-    if (settings.status === "ready") {
-      applyTypeset(settings.values);
-      setDiag(settings.values.debug ? diagnose() : null);
-    }
-  }, [settings.status, settings.status === "ready" ? settings.values : null]);
+    setDiag(values.debug ? diagnose() : null);
+  }, [values]);
 
-  const ready = settings.status === "ready";
+  const ready = settings.status === "ready" && !settings.saving;
   const update = (patch: Partial<TypesetSettings>) => {
-    if (settings.status !== "ready") return;
-    const revision = settings.revision;
-    const next = { ...settings.values, ...patch };
-    applyTypeset(next);
-    void settings.save(next, revision);
+    if (!ready) return;
+    void settings.save({ ...settings.values, ...patch }, settings.revision);
   };
 
   const presetValue = FONT_PRESETS.find((p) => p.value === values.chatFont)?.value ?? "custom";
@@ -105,27 +98,62 @@ export function TypesetSettingsPage({ theme }: PluginSurfaceProps) {
   const { colors } = theme;
   const muted = { color: colors.foregroundMuted, fontSize: 12 };
 
+  if (settings.status === "loading") return <Text style={muted}>Loading reading settings…</Text>;
+
   return (
     <ScrollView contentContainerStyle={{ width: "100%", maxWidth: 720, gap: 16, paddingBottom: 32 }}>
       {settings.status === "error" || settings.status === "invalid" ? (
         <Text style={{ color: theme.colors.statusDanger }}>{settings.error}</Text>
       ) : null}
 
+      {settings.saveError ? <Text style={{ color: colors.statusDanger }}>{settings.saveError}</Text> : null}
       <SettingsSection title="Reading style">
+        <SpecimenFonts />
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {EDITIONS.map(({ value, label, hint }) => {
+            const selected = values.edition === value;
+            return (
+              <Pressable
+                key={value}
+                accessibilityRole="radio"
+                accessibilityLabel={label}
+                accessibilityState={{ checked: selected, disabled: !ready }}
+                disabled={!ready}
+                onPress={() => {
+                  setFontDraft(null);
+                  update(editionPatch(value));
+                }}
+                style={({ pressed }) => ({
+                  flexBasis: value === "classic" ? "100%" : 160, flexGrow: 1, gap: 10,
+                  borderRadius: 12, padding: 12, borderWidth: 1, opacity: pressed ? 0.7 : 1,
+                  backgroundColor: selected ? colors.surface0 : "transparent",
+                  borderColor: selected ? colors.foreground : colors.border,
+                })}
+              >
+                <Text style={{ color: colors.foreground, fontSize: 13, fontWeight: "600" }}>
+                  {selected ? "● " : "○ "}{label}
+                </Text>
+                {value === "classic" ? null : <Specimen edition={value} color={colors.foreground} />}
+                <Text style={muted}>{hint}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
         <SettingsCard>
           <SettingsSelect
-            label="Preset"
-            hint={EDITIONS.find(({ value }) => value === values.edition)?.hint}
-            value={values.edition}
-            options={EDITIONS}
-            onValueChange={(edition) => {
-              setFontDraft(null);
-              update(editionPatch(edition));
-            }}
+            label="Reading width"
+            hint="Shorter lines for text. Tables, diagrams and code keep their space."
+            value={values.readingWidth}
+            options={[
+              { value: "full", label: "Full width" },
+              { value: "58", label: "Compact · 58 characters" },
+              { value: "72", label: "Comfortable · 72 characters" },
+              { value: "88", label: "Relaxed · 88 characters" },
+            ] as const}
+            onValueChange={(readingWidth) => update({ readingWidth })}
             disabled={!ready}
           />
         </SettingsCard>
-        <Text style={muted}>Changing presets replaces font, spacing and article styles. Fine-tune them below.</Text>
       </SettingsSection>
 
       <SettingsSection title="Live preview">
@@ -207,15 +235,15 @@ export function TypesetSettingsPage({ theme }: PluginSurfaceProps) {
         <SettingsCard>
           <SettingsSelect
             label="Font smoothing"
-            hint="Paseo forces grayscale antialiasing, which thins light text on dark themes. This restores macOS stroke darkening."
+            hint="Make light text look a little heavier on macOS."
             value={values.smoothing}
             options={SMOOTHING_OPTIONS}
             onValueChange={(smoothing) => update({ smoothing })}
             disabled={!ready}
           />
           <SettingsSwitch
-            label="Typographic features"
-            hint="Kerning, ligatures, optical sizing and optimizeLegibility on non-code text"
+            label="Fine-tune lettering"
+            hint="Let the font adjust letter shapes and spacing. Code stays unchanged."
             value={values.typography}
             onValueChange={(typography) => update({ typography })}
             disabled={!ready}
@@ -307,7 +335,7 @@ export function TypesetSettingsPage({ theme }: PluginSurfaceProps) {
           />
           <SettingsSwitch
             label="Old-style numerals"
-            hint="Book-style figures that sit at lowercase height. Needs a font that has them (Charter, Iowan, Georgia do)."
+            hint="Let numbers blend in with lowercase letters when the font supports it."
             value={values.oldstyleNumerals}
             onValueChange={(oldstyleNumerals) => update({ oldstyleNumerals })}
             disabled={!ready}
@@ -374,7 +402,7 @@ export function TypesetSettingsPage({ theme }: PluginSurfaceProps) {
         </SettingsSection>
       ) : null}
       <View>
-        <Text style={muted}>Desktop and web only. Uses an injected stylesheet, so a Paseo update can change what it matches.</Text>
+        <Text style={muted}>Changes apply to desktop and web. Mobile text stays the same.</Text>
       </View>
     </ScrollView>
   );

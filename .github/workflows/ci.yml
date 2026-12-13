@@ -10,7 +10,11 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v6
@@ -25,7 +29,13 @@ jobs:
       - run: npx playwright install --with-deps --only-shell chromium
       - run: npm test
       - run: npm run build
+      - name: Verify native preview and settings sync in Paseo
+        if: runner.os == 'Linux'
+        run: |
+          npm install -g @getpaseo/cli@0.20.3
+          npx tsx tests/paseo.mts
       - uses: actions/upload-artifact@v6
+        if: runner.os == 'Linux'
         with:
           name: paseo-typeset
           path: dist/*.tgz

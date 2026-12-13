@@ -2,8 +2,9 @@
   "id": "paseo-typeset",
   "name": "Typeset",
   "icon": "assets/icon.png",
-  "media": [],
+  "description": "Beautiful, professionally typeset AI conversations without replacing Paseo’s native renderer.",
+  "media": ["assets/presets-dark.png", "assets/reading-styles.png", "assets/presets-light.png"],
   "requirements": {
-    "paseo": ">=0.17.4"
+    "paseo": ">=0.20.3"
   }
 }

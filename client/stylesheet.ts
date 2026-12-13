@@ -56,7 +56,8 @@ function newspaperRules(s: TypesetSettings): string[] {
   const script = usesScriptTitles(s.titleStyle);
   const journal = s.edition === "journal";
   const manuscript = s.edition === "manuscript";
-  const metadata = journal ? `"Typeset IBM Plex Sans", ${SANS}` : s.edition === "editorial" ? `"Typeset Inter", ${SANS}` : SANS;
+  const metadata = s.edition === "classic" ? SANS
+    : journal ? '"Typeset IBM Plex Sans", sans-serif' : '"Typeset Inter", sans-serif';
   const bodySize = journal ? 15 : manuscript ? 18 : 17;
   const gap = s.compactParagraphs ? 0.45 : manuscript ? 0.9 : 0.75;
 
@@ -100,7 +101,7 @@ function newspaperRules(s: TypesetSettings): string[] {
       }`,
       // h4-h6 become section kickers.
       // NOT_CODE raises specificity above the chat-font rule, which also uses !important.
-      `${ARTICLE} :is(h4, h5, h6)${NOT_CODE}, ${ARTICLE} :is(h4, h5, h6) *${NOT_CODE} { font-family: ${SANS} !important; font-weight: 600 !important; font-variant-caps: all-small-caps !important; letter-spacing: 0.08em !important; }`,
+      `${ARTICLE} :is(h4, h5, h6)${NOT_CODE}, ${ARTICLE} :is(h4, h5, h6) *${NOT_CODE} { font-family: ${metadata} !important; font-weight: 600 !important; font-variant-caps: all-small-caps !important; letter-spacing: 0.08em !important; }`,
     );
   }
 
@@ -111,15 +112,14 @@ function newspaperRules(s: TypesetSettings): string[] {
       serif: SERIF,
       script: SCRIPT,
       courgette: `"Typeset Courgette", ${SERIF}`,
-      fraunces: `"Typeset Fraunces", ${SERIF}`,
+      fraunces: `"Typeset Fraunces", "Typeset Source Serif 4", ${SERIF}`,
       plex: `"Typeset IBM Plex Serif", ${SERIF}`,
       manuscript: `"Typeset Cormorant Garamond", ${SERIF}`,
     }[s.titleStyle];
-    if (s.titleStyle === "courgette" || s.titleStyle === "manuscript") rules.push(...COURGETTE_FACES);
     if (s.titleStyle === "manuscript") {
       const opening = `${ARTICLE} > ${openingTitle}`;
       rules.push(`${opening}${NOT_CODE}, ${opening} *${NOT_CODE} {
-        font-family: "Typeset Courgette", ${SERIF} !important; font-weight: 400 !important;
+        font-family: "Typeset Courgette", "Typeset Cormorant Garamond", ${SERIF} !important; font-weight: 400 !important;
         line-height: 1.35 !important; letter-spacing: normal !important; word-spacing: 0.1em !important;
       }`);
     }
@@ -142,10 +142,8 @@ function newspaperRules(s: TypesetSettings): string[] {
       : s.dropCapStyle === "uncial" ? INITIAL_FACES.uncial
       : null;
     if (face) {
-      // Only the selected face is put into the stylesheet, so the others are never parsed.
       rules.push(
-        `@font-face { font-family: "${face.family}"; font-style: normal; font-weight: ${face.weightRange}; font-display: swap; src: url(data:font/ttf;base64,${face.base64}) format("truetype"); }`,
-        `${lede}::first-letter { float: left; font-family: "${face.family}", "Iowan Old Style", serif !important; font-weight: ${face.weight} !important; font-style: normal !important; font-size: ${face.fontSize}; line-height: ${face.lineHeight}; padding: ${face.padding}; margin-left: -0.04em; font-feature-settings: normal; }`,
+        `${lede}::first-letter { float: left; font-family: "${face.family}", ${manuscript ? '"Typeset EB Garamond"' : '"Typeset Source Serif 4"'}, serif !important; font-weight: ${face.weight} !important; font-style: normal !important; font-size: ${face.fontSize}; line-height: ${face.lineHeight}; padding: ${face.padding}; margin-left: -0.04em; font-feature-settings: normal; }`,
       );
     } else {
       rules.push(
@@ -233,8 +231,13 @@ function sanitizeFontList(value: string): string {
   return value.replace(/[<>{}();\\]/g, "").replace(/[\r\n]/g, " ").trim();
 }
 
-export function buildCss(settings: TypesetSettings): string {
+function buildRules(settings: TypesetSettings): string {
   const rules: string[] = [];
+  if (settings.readingWidth !== "full") {
+    rules.push(`${ARTICLE} > :is(p, ul, ol, blockquote, dl):not(:has(img, svg, pre, table, [data-pmono])) {
+      max-inline-size: ${settings.readingWidth}ch !important; box-sizing: border-box; overflow-wrap: anywhere;
+    }`);
+  }
 
   if (settings.smoothing !== "off") {
     const scope = settings.smoothing === "app" ? ROOTS : `${ROOTS} ${PROSE}`;
@@ -267,26 +270,60 @@ export function buildCss(settings: TypesetSettings): string {
 
   rules.push(...newspaperRules(settings));
 
-  const css = rules.join("\n");
-  const faces = Object.entries(FACES).flatMap(([family, definitions]) => css.includes(family) ? definitions : []);
-  return `/* paseo-typeset */\n${faces.join("\n")}\n${css}\n`;
+  return rules.join("\n");
+}
+
+const fontFaces = new Map<string, readonly string[]>(Object.entries(FACES));
+fontFaces.set("Typeset Courgette", COURGETTE_FACES);
+for (const face of Object.values(INITIAL_FACES)) {
+  fontFaces.set(face.family, [`@font-face { font-family: "${face.family}"; font-style: normal;
+    font-weight: ${face.weightRange}; font-display: swap; src: url(data:font/ttf;base64,${face.base64}) format("truetype"); }`]);
+}
+
+export function usedFamilies(css: string) {
+  return [...fontFaces.keys()].filter(family => css.includes(family));
+}
+
+export function fontCss(families: string[]): string {
+  return families.flatMap(family => fontFaces.get(family) ?? []).join("\n");
+}
+
+export function buildCss(settings: TypesetSettings): string {
+  const rules = buildRules(settings);
+  return `${fontCss(usedFamilies(rules))}\n${rules}`;
+}
+
+const FONT_ID = `${STYLE_ID}-fonts`;
+let installedFamilies = "";
+
+function sheet(doc: MiniDocument, id: string) {
+  const existing = doc.getElementById(id);
+  if (existing) return existing;
+  const style = doc.createElement("style");
+  style.id = id;
+  doc.head.appendChild(style);
+  return style;
 }
 
 /** Installs or updates the stylesheet. No-op on iOS and Android, which have no document. */
 export function applyTypeset(settings: TypesetSettings): void {
   const doc = getDocument();
   if (!doc) return;
-  let style = doc.getElementById(STYLE_ID);
-  if (!style) {
-    style = doc.createElement("style");
-    style.id = STYLE_ID;
-    doc.head.appendChild(style);
+  const rules = buildRules(settings);
+  const families = usedFamilies(rules);
+  const key = families.join(",");
+  if (installedFamilies !== key || !doc.getElementById(FONT_ID)) {
+    sheet(doc, FONT_ID).textContent = fontCss(families);
+    installedFamilies = key;
   }
-  style.textContent = buildCss(settings);
+  const style = sheet(doc, STYLE_ID);
+  if (style.textContent !== rules) style.textContent = rules;
 }
 
 export function removeTypeset(): void {
   getDocument()?.getElementById(STYLE_ID)?.remove();
+  getDocument()?.getElementById(FONT_ID)?.remove();
+  installedFamilies = "";
 }
 
 export interface TypesetDiagnostics {

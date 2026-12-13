@@ -1,10 +1,12 @@
 {
   "name": "paseo-typeset",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.2.0",
+  "description": "Beautiful, professionally typeset AI conversations without replacing Paseo’s native renderer.",
+  "license": "MIT",
   "files": [
     "paseo-plugin.json",
-    "assets/icon.png",
+    "assets/*.png",
     "OVERVIEW.md",
     "OVERVIEW.*.md",
     "index.client.ts",
@@ -21,7 +23,7 @@
     "build": "esbuild index.client.tsx index.server.ts --bundle --packages=external --outdir=dist && npm pack --ignore-scripts --pack-destination dist"
   },
   "devDependencies": {
-    "@getpaseo/plugin": "0.17.5",
+    "@getpaseo/plugin": "0.20.3",
     "@tanstack/react-query": "^5.90.11",
     "@types/react": "~19.2.0",
     "esbuild": "^0.28.2",

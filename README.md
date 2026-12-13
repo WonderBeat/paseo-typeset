@@ -4,11 +4,11 @@
 [![Node.js 24](https://img.shields.io/badge/Node.js-24-417e38)](.github/workflows/ci.yml)
 [![Playwright tests in Chromium](https://img.shields.io/badge/Playwright-Chromium-2e6cc5)](tests/typography.test.mts)
 
-Typeset is a typography plugin for Paseo desktop and web. It gives chat replies and Markdown previews clearer headings, hanging lists and softly tinted inline code. Tool activity appears as compact notes.
+**Beautiful, professionally typeset AI conversations without replacing Paseo’s native renderer.** Choose a reading style, adjust the line width and preview your changes in Paseo. Fonts work offline on Linux, Windows and macOS. Mobile text stays unchanged.
 
-## Reading presets
+![Reading styles and live preview in Paseo](assets/reading-styles.png)
 
-The same reply is shown below in **Editorial**, **Technical Journal** and **Manuscript**, from left to right. Each preset bundles its fonts for offline use and lets you adjust the typography and spacing.
+## Editorial · Technical Journal · Manuscript
 
 ### Dark mode
 
@@ -17,3 +17,5 @@ The same reply is shown below in **Editorial**, **Technical Journal** and **Manu
 ### Light mode
 
 ![Light mode comparison of Editorial, Technical Journal and Manuscript](assets/presets-light.png)
+
+[MIT licence](LICENSE) · [Bundled font licences](client/fonts/)
