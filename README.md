@@ -1,5 +1,9 @@
 # Paseo Typeset
 
+[![CI on main](https://github.com/WonderBeat/paseo-typeset/actions/workflows/ci.yml/badge.svg?branch=main&event=push)](https://github.com/WonderBeat/paseo-typeset/actions/workflows/ci.yml?query=branch%3Amain+event%3Apush)
+[![Node.js 24](https://img.shields.io/badge/Node.js-24-417e38)](.github/workflows/ci.yml)
+[![Playwright tests in Chromium](https://img.shields.io/badge/Playwright-Chromium-2e6cc5)](tests/typography.test.mts)
+
 Typeset is a typography plugin for Paseo desktop and web. It gives chat replies and Markdown previews clearer headings, hanging lists and softly tinted inline code. Tool activity appears as compact notes.
 
 ## Reading presets
