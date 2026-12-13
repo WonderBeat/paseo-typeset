@@ -1,1 +1,1 @@
-Beautiful, professionally typeset AI conversations without replacing Paseo’s native renderer. Choose a reading style, adjust the line width and preview your changes in Paseo. Fonts work offline on Linux, Windows and macOS. Mobile text stays unchanged.
+Beautiful, professionally typeset AI conversations without replacing Paseo’s native renderer. Choose a reading style, adjust the line width and preview your changes in Paseo. Typeset only changes how text looks. It bundles its fonts and makes no external network requests.

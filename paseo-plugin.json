@@ -3,7 +3,7 @@
   "name": "Typeset",
   "icon": "assets/icon.png",
   "description": "Beautiful, professionally typeset AI conversations without replacing Paseo’s native renderer.",
-  "media": ["assets/presets-dark.png", "assets/reading-styles.png", "assets/presets-light.png"],
+  "media": ["assets/reading-styles.png", "assets/presets-dark.png", "assets/presets-light.png"],
   "requirements": {
     "paseo": ">=0.20.3"
   }
