@@ -1,4 +1,5 @@
 import { usesScriptTitles, type TypesetSettings } from "../shared/settings";
+import { FACES } from "./fonts/editions";
 import { COURGETTE_FACES } from "./fonts/courgette";
 import { INITIAL_FACES, type InitialFace } from "./fonts/initials";
 
@@ -28,7 +29,7 @@ const ROOTS = ":is(#root, #overlay-root)";
 /** Chat and Markdown prose containers (react-native-web renders testID as data-testid). */
 const PROSE = ':is([data-testid="assistant-message"], [data-testid="user-message"], [data-testid="markdown-preview-frame"])';
 /** Code surfaces are marked by the host with data-pmono. */
-const NOT_CODE = ":not([data-pmono]):not([data-pmono] *)";
+const NOT_CODE = ":not([data-pmono]):not([data-pmono] *):where(:not(code, code *, pre, pre *, .katex, .katex *))";
 /**
  * Rendered Markdown in assistant replies and Markdown previews. The renderer
  * (react-native-enriched-markdown, web) emits real h1-h6/p/blockquote/table
@@ -48,13 +49,46 @@ function newspaperRules(s: TypesetSettings): string[] {
   const H = ":is(h1, h2, h3, h4, h5, h6)";
   const openingTitle = ":is(h1, h2):not(:is(h1, h2) ~ *)";
   const script = usesScriptTitles(s.titleStyle);
+  const journal = s.edition === "journal";
+  const manuscript = s.edition === "manuscript";
+  const metadata = journal ? `"Typeset IBM Plex Sans", ${SANS}` : s.edition === "editorial" ? `"Typeset Inter", ${SANS}` : SANS;
+  const bodySize = journal ? 15 : manuscript ? 18 : 17;
+  const gap = s.compactParagraphs ? 0.45 : manuscript ? 0.9 : 0.75;
+
+  rules.push(
+    `${ARTICLE} > :is(p, ul, ol, blockquote) { margin-block: 0 ${gap}em !important; }`,
+    `${ARTICLE} > :last-child { margin-bottom: 0 !important; }`,
+    `${ARTICLE} :is(ul, ol) { padding-inline-start: 1.65em !important; list-style-position: outside !important; }`,
+    `${ARTICLE} li { padding-inline-start: 0.18em !important; }`,
+    `${ARTICLE} li + li, ${ARTICLE} li > :is(ul, ol) { margin-top: ${journal ? 0.16 : 0.32}em !important; }`,
+    `${ARTICLE} li::marker { color: color-mix(in srgb, currentColor 60%, transparent); font-size: 0.88em; }`,
+    `${ARTICLE} code:not(pre *, [data-pmono] *) {
+      font-size: 0.88em !important; line-height: inherit !important;
+      font-family: "Typeset IBM Plex Mono", ui-monospace, monospace !important;
+      background: color-mix(in srgb, currentColor 8%, transparent) !important;
+      border-radius: 0.3em !important; padding: 0.06em 0.28em !important; box-decoration-break: clone;
+    }`,
+  );
+  if (s.edition !== "classic") {
+    rules.push(`${ARTICLE} :is(p, ul, ol, th, td)${NOT_CODE} { font-size: ${bodySize}px !important; }`);
+  }
 
   if (s.headings) {
+    const scale = journal ? [24, 20, 17, 15, 14, 13] : manuscript ? [34, 28, 23, 18, 16, 15] : [30, 24, 20, 17, 15, 14];
     rules.push(
-      `${ARTICLE} ${H} { font-weight: 700 !important; letter-spacing: -0.012em !important; line-height: 1.18 !important; margin-top: 0.75em !important; margin-bottom: 0.3em !important; font-feature-settings: "kern", "liga", "lnum" !important; }`,
+      ...scale.map((size, index) => `${ARTICLE} h${index + 1} { font-size: ${size}px !important; }`),
+      `${ARTICLE} ${H} {
+        font-weight: 700 !important; letter-spacing: -0.012em !important; line-height: 1.18 !important;
+        margin-top: ${journal ? 0.85 : 1.1}em !important; margin-bottom: 0.35em !important;
+        text-wrap: balance; font-feature-settings: "kern", "liga", "lnum" !important;
+      }`,
       `${ARTICLE} > ${H}:first-child { margin-top: 0 !important; }`,
       `${ARTICLE} h1 { letter-spacing: -0.02em !important; }`,
-      `${ARTICLE} > ${openingTitle}::after {
+      `${ARTICLE} h2 { letter-spacing: -0.015em !important; }`,
+      journal ? `${ARTICLE} { counter-reset: typeset-section; }
+        ${ARTICLE} > h2::before { counter-increment: typeset-section; content: counter(typeset-section, decimal-leading-zero) "  ";
+          font: 400 0.68em "Typeset IBM Plex Mono", monospace; opacity: 0.66; vertical-align: middle; }`
+      : `${ARTICLE} > ${openingTitle}::after {
         content: ""; display: block; width: 52px; max-width: 100%; height: 8px; margin-top: 0.18em;
         background: currentColor; opacity: 0.36;
         clip-path: polygon(0 44%, 43% 44%, 50% 0, 57% 44%, 100% 44%, 100% 56%, 57% 56%, 50% 100%, 43% 56%, 0 56%);
@@ -68,21 +102,28 @@ function newspaperRules(s: TypesetSettings): string[] {
   if (s.titleStyle !== "inherit") {
     const heading = `${ARTICLE} :is(h1, h2, h3)`;
     const title = `${heading}${NOT_CODE}`;
-    const font = s.titleStyle === "courgette" ? `"Typeset Courgette", ${SERIF}` : script ? SCRIPT : SERIF;
-    if (s.titleStyle === "courgette") rules.push(...COURGETTE_FACES);
+    const font = {
+      serif: SERIF,
+      script: SCRIPT,
+      courgette: `"Typeset Courgette", ${SERIF}`,
+      fraunces: `"Typeset Fraunces", ${SERIF}`,
+      plex: `"Typeset IBM Plex Serif", ${SERIF}`,
+      manuscript: `"Typeset Cormorant Garamond", ${SERIF}`,
+    }[s.titleStyle];
+    if (s.titleStyle === "courgette" || s.titleStyle === "manuscript") rules.push(...COURGETTE_FACES);
+    if (s.titleStyle === "manuscript") {
+      const opening = `${ARTICLE} > ${openingTitle}`;
+      rules.push(`${opening}${NOT_CODE}, ${opening} *${NOT_CODE} {
+        font-family: "Typeset Courgette", ${SERIF} !important; font-weight: 400 !important;
+        line-height: 1.35 !important; letter-spacing: normal !important; word-spacing: 0.1em !important;
+      }`);
+    }
     rules.push(
       `${title}, ${heading} *${NOT_CODE} { font-family: ${font} !important; }`,
       script
         ? `${title} { zoom: 1.232; font-weight: 400 !important; letter-spacing: normal !important;
             word-spacing: 0.16em !important; line-height: 1.5 !important; }`
         : `${title} { font-weight: 700 !important; }`,
-    );
-  }
-
-  if (s.compactParagraphs) {
-    rules.push(
-      `${ARTICLE} p:has(+ p) { margin-bottom: 0.45em !important; }`,
-      `${ARTICLE} p + p { margin-top: 0 !important; }`,
     );
   }
 
@@ -141,15 +182,17 @@ function newspaperRules(s: TypesetSettings): string[] {
   if (s.quietTools) {
     const text = `${TOOL_ROWS} *${NOT_CODE}:not(.enrm-text):not(.enrm-text *):not(svg):not(svg *)`;
     rules.push(
-      `${text} { font-family: ${SANS} !important; font-variant-caps: normal !important; letter-spacing: 0.005em !important; font-style: normal !important; }`,
-      `${TOOL_ROWS} { opacity: 0.62; transition: opacity 120ms ease; }`,
+      `${text} { font-family: ${metadata} !important; font-size: 12px !important; line-height: 1.4 !important;
+        font-variant-caps: normal !important; letter-spacing: 0.005em !important; font-style: normal !important; }`,
+      `${TOOL_ROWS}:where(:not(${TOOL_ROWS} *)) { border-inline-start: 1px solid ${HAIRLINE};
+        padding-inline-start: 0.65em; opacity: 0.72; transition: opacity 120ms ease; }`,
       `${TOOL_ROWS}:hover, ${TOOL_ROWS}:focus-within { opacity: 1; }`,
     );
   }
 
   if (s.creditFooter) {
     rules.push(
-      `${FOOTER} *${NOT_CODE}:not(svg):not(svg *) { font-family: ${SANS} !important; font-variant-caps: normal !important; text-transform: none !important; letter-spacing: 0.01em !important; font-variant-numeric: tabular-nums !important; }`,
+      `${FOOTER} *${NOT_CODE}:not(svg):not(svg *) { font-family: ${metadata} !important; font-variant-caps: normal !important; text-transform: none !important; letter-spacing: 0.01em !important; font-variant-numeric: tabular-nums !important; }`,
       `${FOOTER} { opacity: 0.55; transition: opacity 120ms ease; }`,
       `${FOOTER}:hover, ${FOOTER}:focus-within { opacity: 1; }`,
     );
@@ -197,7 +240,9 @@ export function buildCss(settings: TypesetSettings): string {
 
   rules.push(...newspaperRules(settings));
 
-  return `/* paseo-typeset */\n${rules.join("\n")}\n`;
+  const css = rules.join("\n");
+  const faces = Object.entries(FACES).flatMap(([family, definitions]) => css.includes(family) ? definitions : []);
+  return `/* paseo-typeset */\n${faces.join("\n")}\n${css}\n`;
 }
 
 /** Installs or updates the stylesheet. No-op on iOS and Android, which have no document. */

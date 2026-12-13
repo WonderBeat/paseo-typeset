@@ -17,10 +17,12 @@ export const typesetSchema = z.object({
   /** Unitless line-height for chat prose. */
   chatLineHeight: z.enum(LINE_HEIGHTS).default("default"),
 
+  edition: z.enum(["classic", "editorial", "journal", "manuscript"]).default("classic"),
+
   // Newspaper
   /** Heavier, tighter article headings. */
   headings: z.boolean().default(true),
-  titleStyle: z.enum(["inherit", "serif", "script", "courgette"]).default("inherit"),
+  titleStyle: z.enum(["inherit", "serif", "script", "courgette", "fraunces", "plex", "manuscript"]).default("inherit"),
   compactParagraphs: z.boolean().default(false),
   /** Drop cap on the first paragraph of assistant replies that contain headings. */
   dropCap: z.boolean().default(true),

@@ -12,6 +12,7 @@ import {
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Text, View } from "react-native";
 import { DEFAULT_SETTINGS, typesetSettings, usesScriptTitles, type TypesetSettings } from "../shared/settings";
+import { BODY_FONTS, EDITIONS, editionPatch } from "./presets";
 import { applyTypeset, diagnose } from "./stylesheet";
 
 const SMOOTHING_OPTIONS = [
@@ -30,6 +31,9 @@ const LINE_HEIGHT_OPTIONS = [
 const TITLE_STYLE_OPTIONS = [
   { value: "inherit", label: "Use chat font" },
   { value: "serif", label: "Editorial serif" },
+  { value: "fraunces", label: "Fraunces" },
+  { value: "plex", label: "IBM Plex Serif" },
+  { value: "manuscript", label: "Courgette + Cormorant Garamond" },
   { value: "script", label: "Chancery (system font)" },
   { value: "courgette", label: "Courgette (bundled)" },
 ] as const;
@@ -43,6 +47,9 @@ const DROP_CAP_OPTIONS = [
 
 const FONT_PRESETS = [
   { value: "", label: "Interface font" },
+  { value: BODY_FONTS.editorial, label: "Source Serif 4" },
+  { value: BODY_FONTS.journal, label: "IBM Plex Sans" },
+  { value: BODY_FONTS.manuscript, label: "EB Garamond" },
   { value: 'Charter, "Iowan Old Style", Georgia, serif', label: "Charter" },
   { value: '"Iowan Old Style", Charter, Georgia, serif', label: "Iowan Old Style" },
   { value: "ui-serif, \"New York\", Charter, Georgia, serif", label: "New York" },
@@ -96,6 +103,23 @@ export function TypesetSettingsPage({ theme }: PluginSurfaceProps) {
         <Text style={{ color: theme.colors.statusDanger }}>{settings.error}</Text>
       ) : null}
 
+      <SettingsSection title="Reading style">
+        <SettingsCard>
+          <SettingsSelect
+            label="Preset"
+            hint={EDITIONS.find(({ value }) => value === values.edition)?.hint}
+            value={values.edition}
+            options={EDITIONS}
+            onValueChange={(edition) => {
+              setFontDraft(null);
+              update(editionPatch(edition));
+            }}
+            disabled={!ready}
+          />
+        </SettingsCard>
+        <Text style={muted}>Changing presets replaces font, spacing and article styles. Fine-tune them below.</Text>
+      </SettingsSection>
+
       <SettingsSection title="Rendering">
         <SettingsCard>
           <SettingsSelect
@@ -120,7 +144,7 @@ export function TypesetSettingsPage({ theme }: PluginSurfaceProps) {
         <SettingsCard>
           <SettingsSelect
             label="Chat font"
-            hint="Applies to chat messages and Markdown previews only. Sidebar, tabs and code keep their fonts."
+            hint="Applies to chat messages and Markdown previews only. Sidebar, tabs and code blocks keep their fonts."
             value={presetValue === "" ? "interface" : presetValue}
             options={presetOptions}
             onValueChange={(value) => {
@@ -270,7 +294,7 @@ export function TypesetSettingsPage({ theme }: PluginSurfaceProps) {
           />
           <SettingsSwitch
             label="Quiet tool and Thinking rows"
-            hint="Muted sans metadata; full strength on hover"
+            hint="Compact notes with a faint side rule; full contrast on hover or focus"
             value={values.quietTools}
             onValueChange={(quietTools) => update({ quietTools })}
             disabled={!ready}
